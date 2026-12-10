@@ -7,6 +7,14 @@ export type Show = {
   weight: number
   rating: { average: number | null }
   image: { medium: string; original: string } | null
+  // Поля вікна деталей; кожне може бути порожнім
+  summary: string | null
+  genres: string[]
+  status: string
+  runtime: number | null
+  averageRuntime: number | null
+  network: { name: string } | null
+  webChannel: { name: string } | null
 }
 
 // Шоу, у якого точно є картинка
@@ -136,4 +144,85 @@ export function selectTopShows(
         a.id - b.id,
     )
     .slice(0, count)
+}
+
+// Теги, що починають новий абзац; решта (b, i, a, span…) — частина рядка
+const BLOCK_TAGS = new Set([
+  'P', 'DIV', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+  'TABLE', 'TR', 'TD', 'TH', 'DL', 'DT', 'DD', 'SECTION', 'ARTICLE', 'PRE', 'HR',
+])
+
+// Теги, текст яких не є текстом опису (код, стилі) — пропускаємо повністю
+const SKIPPED_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT'])
+
+// Опис без HTML-тегів: кожен блок (<p>, <li>…) і кожен текст між блоками —
+// окремий абзац, у порядку появи; порожні відкидаємо.
+// DOMParser не виконує скрипти і не вантажить картинки, а &amp; перетворює на &
+export function summaryParagraphs(html: string | null | undefined): string[] {
+  if (typeof html !== 'string' || html.trim() === '') return []
+  const body = new DOMParser().parseFromString(html, 'text/html').body
+  // textContent пропускає <br> без пробілу: «a<br>b» дало б «ab»
+  body.querySelectorAll('br').forEach((br) => br.replaceWith(' '))
+
+  const paragraphs: string[] = []
+  let run = ''
+  const flush = () => {
+    const text = run.replace(/\s+/g, ' ').trim()
+    if (text !== '') paragraphs.push(text)
+    run = ''
+  }
+  // Текст і рядкові теги додаємо до поточного абзацу; блок закриває його
+  // і розбирається так само рекурсивно (список → окремі пункти)
+  const walk = (parent: Node) => {
+    for (const node of Array.from(parent.childNodes)) {
+      if (node instanceof Element && SKIPPED_TAGS.has(node.tagName)) {
+        continue
+      } else if (node instanceof Element && BLOCK_TAGS.has(node.tagName)) {
+        flush()
+        walk(node)
+        flush()
+      } else if (node instanceof Element) {
+        walk(node)
+      } else if (node.nodeType === Node.TEXT_NODE) {
+        run += node.textContent ?? ''
+      }
+    }
+  }
+  walk(body)
+  flush()
+  return paragraphs
+}
+
+export type DetailRow = { label: string; value: string }
+
+// Непорожній рядок або null (захист і від undefined, і від чужого типу)
+function nonEmptyText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+}
+
+function positiveNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+}
+
+function channelName(channel: unknown): string | null {
+  return isObject(channel) ? nonEmptyText(channel.name) : null
+}
+
+// Рядки «підпис — значення» для вікна; рядок без значення не потрапляє в список
+export function showDetails(show: Show): DetailRow[] {
+  const genres = Array.isArray(show.genres)
+    ? show.genres.map(nonEmptyText).filter((genre) => genre !== null)
+    : []
+  const runtime = positiveNumber(show.runtime) ?? positiveNumber(show.averageRuntime)
+
+  const rows: [string, string | null][] = [
+    ['Genres', genres.length > 0 ? genres.join(', ') : null],
+    ['Status', nonEmptyText(show.status)],
+    ['Runtime', runtime === null ? null : `${runtime} min`],
+    ['Network', channelName(show.network)],
+    ['Web channel', channelName(show.webChannel)],
+  ]
+  return rows
+    .filter((row): row is [string, string] => row[1] !== null)
+    .map(([label, value]) => ({ label, value }))
 }

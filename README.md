@@ -16,6 +16,12 @@ premiere year and rating.
 - Order: `weight` descending, then rating descending (missing rating last), then `id` ascending.
 - While data loads, skeleton cards are shown.
 - If the request fails, an error message with a **Try again** button is shown.
+- Clicking a card opens a dialog with the show details: poster, name, year, rating
+  and, when the data has them, the summary (without HTML tags), genres, status,
+  episode runtime (`runtime`, or `averageRuntime` if it is missing), network and
+  web channel. Empty fields are not shown. The dialog links to the show page on
+  TVmaze and closes with the × button, Escape or a click outside it. The data
+  comes from the same responses as the cards, without extra requests.
 - A theme switcher in the top right corner offers Light, Dark and System (the OS
   setting, used by default). The choice is saved in `localStorage` and kept after reload.
 
@@ -25,11 +31,14 @@ premiere year and rating.
 
 ## Scripts
 
+Before the first test run, download the browser for the browser tests:
+`npx playwright install chromium`.
+
 | Command | What it does |
 | --- | --- |
 | `npm install` | Install dependencies |
 | `npm run dev` | Start the dev server at http://localhost:5173 |
-| `npm run test` | Run unit tests (Vitest + Testing Library) |
+| `npm run test` | Run unit tests (Vitest + Testing Library, jsdom) and browser tests (`*.browser.test.tsx`, Vitest browser mode in headless Chromium via Playwright) |
 | `npm run lint` | Run Oxlint |
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run preview` | Serve the production build |
@@ -46,4 +55,4 @@ Copy `.env.example` to `.env` to override it. `.env` files are git-ignored.
 
 Show data comes from the [TVmaze API](https://www.tvmaze.com/api) and is licensed
 under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). The page footer
-links back to TVmaze, and each card links to the show page on TVmaze.
+links back to TVmaze, and each show's details dialog links to the show page on TVmaze.
