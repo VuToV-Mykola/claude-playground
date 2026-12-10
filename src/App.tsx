@@ -3,6 +3,7 @@ import { ErrorMessage } from './components/ErrorMessage'
 import { SearchField } from './components/SearchField'
 import { ShowCard } from './components/ShowCard'
 import { SkeletonGrid } from './components/SkeletonGrid'
+import { ThemeSwitcher } from './components/ThemeSwitcher'
 import { useDebouncedValue } from './hooks/useDebouncedValue'
 import { useShows, type ShowsState } from './hooks/useShows'
 import './App.css'
@@ -25,6 +26,7 @@ function App() {
 
   return (
     <div className="app">
+      <ThemeSwitcher />
       <header className="header">
         <div className="header__inner">
           <div className="brand">

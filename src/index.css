@@ -1,8 +1,73 @@
+/* Кольори тем. Світла — за замовчуванням.
+   Темна: явний вибір (data-theme="dark") або тема ОС, якщо вибору немає (System) */
+:root {
+  color-scheme: light;
+  --color-bg: #f6f7f9;
+  --color-text: #1f2328;
+  --color-text-muted: #59636e;
+  --color-accent: #0b57d0;
+  --color-surface: #fff;
+  --color-card-border: transparent;
+  --color-skeleton: #e3e6ea;
+  --color-skeleton-highlight: #f0f2f4;
+  --color-input-bg: #fff;
+  --color-input-text: #1f2328;
+  --color-input-border: #c4cad1;
+  --color-rating: #9a6700;
+  --color-error-bg: #fff1f0;
+  --color-error-border: #f5c2c0;
+  --color-error-title: #a40e26;
+  --band-gradient: linear-gradient(135deg, #0b57d0, #1f2328);
+}
+
+/* Ті самі темні значення двічі: CSS не дає об'єднати селектор і @media в одне правило */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0d1117;
+  --color-text: #e6edf3;
+  --color-text-muted: #9198a1;
+  --color-accent: #58a6ff;
+  --color-surface: #161b22;
+  --color-card-border: #30363d;
+  --color-skeleton: #21262d;
+  --color-skeleton-highlight: #30363d;
+  --color-input-bg: #0d1117;
+  --color-input-text: #e6edf3;
+  --color-input-border: #3d444d;
+  --color-rating: #d29922;
+  --color-error-bg: #25171c;
+  --color-error-border: #6e2a2e;
+  --color-error-title: #ff7b72;
+  --band-gradient: linear-gradient(135deg, #0a3a8c, #0d1117);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-bg: #0d1117;
+    --color-text: #e6edf3;
+    --color-text-muted: #9198a1;
+    --color-accent: #58a6ff;
+    --color-surface: #161b22;
+    --color-card-border: #30363d;
+    --color-skeleton: #21262d;
+    --color-skeleton-highlight: #30363d;
+    --color-input-bg: #0d1117;
+    --color-input-text: #e6edf3;
+    --color-input-border: #3d444d;
+    --color-rating: #d29922;
+    --color-error-bg: #25171c;
+    --color-error-border: #6e2a2e;
+    --color-error-title: #ff7b72;
+    --band-gradient: linear-gradient(135deg, #0a3a8c, #0d1117);
+  }
+}
+
 :root {
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.4;
-  color: #1f2328;
-  background-color: #f6f7f9;
+  color: var(--color-text);
+  background-color: var(--color-bg);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -18,7 +83,7 @@ body {
 }
 
 a {
-  color: #0b57d0;
+  color: var(--color-accent);
 }
 
 /* Текст лише для скрінрідерів */
