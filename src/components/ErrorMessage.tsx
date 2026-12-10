@@ -1,0 +1,16 @@
+type Props = {
+  error: string
+  onRetry: () => void
+}
+
+export function ErrorMessage({ error, onRetry }: Props) {
+  return (
+    <div className="error" role="alert">
+      <p className="error__title">Could not load shows.</p>
+      <p className="error__detail">{error}</p>
+      <button type="button" className="error__button" onClick={onRetry}>
+        Try again
+      </button>
+    </div>
+  )
+}
