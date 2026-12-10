@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import {
   filterByName,
   resolveApiUrl,
   selectTopShows,
+  showDetails,
+  summaryParagraphs,
   type Show,
 } from './api/tvmaze'
 
@@ -20,6 +22,13 @@ function makeShow(id: number, overrides: Partial<Show> = {}): Show {
       medium: `https://static.tvmaze.com/medium/${id}.jpg`,
       original: `https://static.tvmaze.com/original/${id}.jpg`,
     },
+    summary: null,
+    genres: [],
+    status: 'Ended',
+    runtime: 60,
+    averageRuntime: 60,
+    network: null,
+    webChannel: null,
     ...overrides,
   }
 }
@@ -91,11 +100,17 @@ describe('App', () => {
     render(<App />)
 
     const list = await screen.findByRole('list')
-    const cards = within(list).getAllByRole('link')
+    const cards = within(list).getAllByRole('listitem')
     expect(cards).toHaveLength(20)
     for (const card of cards) {
-      expect(within(card).getByRole('img')).toHaveAttribute('src')
-      expect(within(card).getByRole('heading')).not.toBeEmptyDOMElement()
+      // Постер декоративний (alt=""): назву дає кнопка
+      expect(card.querySelector('img')).toHaveAttribute('src')
+      expect(card.querySelector('img')).toHaveAttribute('alt', '')
+      const heading = within(card).getByRole('heading')
+      expect(heading).not.toBeEmptyDOMElement()
+      // Кнопка в заголовку відкриває вікно, а не веде на TVmaze
+      expect(within(heading).getByRole('button')).toHaveAccessibleName(heading.textContent)
+      expect(within(card).queryByRole('link')).not.toBeInTheDocument()
       expect(card).toHaveTextContent('2014')
       expect(card).toHaveTextContent('7.5')
     }
@@ -118,7 +133,7 @@ describe('App', () => {
     }
 
     const list = await screen.findByRole('list')
-    const [rated, unrated] = within(list).getAllByRole('link')
+    const [rated, unrated] = within(list).getAllByRole('listitem')
     expect(spokenText(rated)).toContain('Rating 8.7')
     expect(spokenText(unrated)).toContain('Rating not available')
     // Видимий «—» прихований від скрінрідера
@@ -458,6 +473,231 @@ describe('Search', () => {
     expect(await screen.findByText('Breaking Bad')).toBeInTheDocument()
     expect(search).toHaveBeenCalledTimes(2)
     expect(search).toHaveBeenLastCalledWith('breaking')
+  })
+})
+
+describe('summaryParagraphs', () => {
+  it('removes tags and keeps each paragraph separately', () => {
+    expect(
+      summaryParagraphs('<p><b>Fargo</b> is a <i>crime</i> drama.</p><p>Season&nbsp;2 &amp; 3.</p>'),
+    ).toEqual(['Fargo is a crime drama.', 'Season 2 & 3.'])
+  })
+
+  it('keeps text without paragraphs and puts a space at <br>', () => {
+    expect(summaryParagraphs('One line<br>next line')).toEqual(['One line next line'])
+    expect(summaryParagraphs('<p>Created by X<br/>Starring Y</p>')).toEqual([
+      'Created by X Starring Y',
+    ])
+    expect(summaryParagraphs('Plain text')).toEqual(['Plain text'])
+  })
+
+  it('splits table cells and definition lists into paragraphs', () => {
+    expect(
+      summaryParagraphs('<table><tr><td>Drama</td><td>Crime</td></tr></table>'),
+    ).toEqual(['Drama', 'Crime'])
+    expect(summaryParagraphs('<dl><dt>Creator</dt><dd>X</dd></dl>')).toEqual(['Creator', 'X'])
+    expect(summaryParagraphs('<section>One</section><article>Two</article><pre>Three</pre>')).toEqual(
+      ['One', 'Two', 'Three'],
+    )
+  })
+
+  it('drops the text of <script> and <style>', () => {
+    expect(
+      summaryParagraphs('<p>Text</p><script>alert(1)</script><style>p{}</style><p>More</p>'),
+    ).toEqual(['Text', 'More'])
+  })
+
+  it('keeps text outside <p> as its own paragraphs, in order', () => {
+    expect(
+      summaryParagraphs('Intro <b>sentence</b>.<p>Main paragraph.</p>Outro.<ul><li>One</li><li>Two</li></ul>'),
+    ).toEqual(['Intro sentence.', 'Main paragraph.', 'Outro.', 'One', 'Two'])
+  })
+
+  it('returns nothing for an empty or missing summary', () => {
+    expect(summaryParagraphs(null)).toEqual([])
+    expect(summaryParagraphs(undefined)).toEqual([])
+    expect(summaryParagraphs('')).toEqual([])
+    expect(summaryParagraphs('<p></p>')).toEqual([])
+    expect(summaryParagraphs('<p>  </p><p></p>')).toEqual([])
+  })
+})
+
+describe('showDetails', () => {
+  it('lists only rows that have a value', () => {
+    const show = makeShow(1, {
+      genres: ['Drama', ' ', 'Crime'],
+      status: 'Running',
+      runtime: 60,
+      network: { name: 'AMC' },
+    })
+    expect(showDetails(show)).toEqual([
+      { label: 'Genres', value: 'Drama, Crime' },
+      { label: 'Status', value: 'Running' },
+      { label: 'Runtime', value: '60 min' },
+      { label: 'Network', value: 'AMC' },
+    ])
+  })
+
+  it('uses averageRuntime when runtime is missing', () => {
+    const show = makeShow(1, { runtime: null, averageRuntime: 48 })
+    expect(showDetails(show)).toContainEqual({ label: 'Runtime', value: '48 min' })
+  })
+
+  it('shows network and web channel as two rows', () => {
+    const show = makeShow(1, { network: { name: 'Disney XD' }, webChannel: { name: 'Disney+' } })
+    const rows = showDetails(show)
+    expect(rows).toContainEqual({ label: 'Network', value: 'Disney XD' })
+    expect(rows).toContainEqual({ label: 'Web channel', value: 'Disney+' })
+  })
+
+  it('returns no rows when every field is empty, null or missing', () => {
+    const empty = makeShow(1, {
+      genres: [],
+      status: '  ',
+      runtime: null,
+      averageRuntime: 0,
+      network: { name: '' },
+      webChannel: null,
+    })
+    expect(showDetails(empty)).toEqual([])
+    // Поля, яких у відповіді немає зовсім
+    const { genres: _g, status: _s, runtime: _r, averageRuntime: _a, network: _n, webChannel: _w, ...bare } =
+      makeShow(2)
+    expect(showDetails(bare as Show)).toEqual([])
+  })
+})
+
+describe('Details', () => {
+  const full = makeShow(1, {
+    name: 'Breaking Bad',
+    premiered: '2008-01-20',
+    rating: { average: 9.2 },
+    summary: '<p><b>Breaking Bad</b> follows Walter White &amp; Jesse.</p><p>Second part.</p>',
+    genres: ['Drama', 'Crime', 'Thriller'],
+    status: 'Ended',
+    runtime: 60,
+    network: { name: 'AMC' },
+  })
+
+  const sparse = makeShow(2, {
+    name: 'Utopia',
+    premiered: null,
+    rating: { average: null },
+    summary: null,
+    genres: [],
+    status: '',
+    runtime: null,
+    averageRuntime: null,
+    network: null,
+    webChannel: null,
+  })
+
+  async function openDetails(shows: Show[], name: string) {
+    const fetchMock = vi.fn(async () => jsonResponse(shows))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name }))
+    return { dialog: screen.getByRole('dialog', { name }), fetchMock }
+  }
+
+  it('opens a dialog with the show details from the card data', async () => {
+    const { dialog, fetchMock } = await openDetails([full], 'Breaking Bad')
+
+    expect(dialog).toHaveAttribute('open')
+    expect(dialog.querySelector('img.details__poster')).toHaveAttribute(
+      'src',
+      full.image?.medium,
+    )
+    expect(within(dialog).getByRole('heading', { name: 'Breaking Bad' })).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('2008')
+    expect(dialog).toHaveTextContent('9.2')
+    expect(within(dialog).getByText('Breaking Bad follows Walter White & Jesse.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Second part.')).toBeInTheDocument()
+    expect(dialog.innerHTML).not.toContain('&lt;')
+
+    const terms = within(dialog).getAllByRole('term').map((el) => el.textContent)
+    const values = within(dialog).getAllByRole('definition').map((el) => el.textContent)
+    expect(terms).toEqual(['Genres', 'Status', 'Runtime', 'Network'])
+    expect(values).toEqual(['Drama, Crime, Thriller', 'Ended', '60 min', 'AMC'])
+
+    const link = within(dialog).getByRole('link', { name: /View on TVmaze/ })
+    expect(link).toHaveAttribute('href', full.url)
+    expect(link).toHaveAttribute('target', '_blank')
+    // Дані з тієї самої відповіді: нового запиту немає
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not show empty fields, undefined or null', async () => {
+    const { dialog } = await openDetails([sparse], 'Utopia')
+
+    expect(within(dialog).queryByRole('term')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('definition')).not.toBeInTheDocument()
+    expect(dialog.querySelector('.details__summary')).toBeNull()
+    expect(dialog.textContent).not.toMatch(/undefined|null|NaN/)
+    // Рік і рейтинг — обов'язкові поля: «—», як на картці
+    expect(within(dialog).getAllByText('—')).toHaveLength(2)
+    // Скрінрідер: «Rating not available»; видимий «—» між ними має aria-hidden
+    expect(dialog.textContent).toMatch(/Rating\s*—\s*not available/)
+  })
+
+  it('closes with the close button', async () => {
+    const { dialog } = await openDetails([full], 'Breaking Bad')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(dialog).not.toHaveAttribute('open')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes when the browser closes it on Escape', async () => {
+    const { dialog } = await openDetails([full], 'Breaking Bad')
+    // На Esc браузер сам закриває модальний <dialog> і надсилає close
+    act(() => (dialog as HTMLDialogElement).close())
+    expect(dialog).not.toHaveAttribute('open')
+    expect(dialog).toBeEmptyDOMElement()
+  })
+
+  it('closes on a click outside the content, but not inside it', async () => {
+    const { dialog } = await openDetails([full], 'Breaking Bad')
+
+    const inside = within(dialog).getByText('Second part.')
+    fireEvent.pointerDown(inside)
+    fireEvent.click(inside)
+    expect(dialog).toHaveAttribute('open')
+
+    // Точка поза прямокутником вікна (у jsdom прямокутник нульовий, у точці 0,0)
+    const outside = { clientX: -10, clientY: -10 }
+
+    // Натискання всередині, відпускання на фоні (виділення тексту) — не закриває
+    fireEvent.pointerDown(inside)
+    fireEvent.click(dialog, outside)
+    expect(dialog).toHaveAttribute('open')
+
+    // target === dialog, але точка всередині вікна (рамка) — не закриває
+    fireEvent.pointerDown(dialog, { clientX: 0, clientY: 0 })
+    fireEvent.click(dialog, { clientX: 0, clientY: 0 })
+    expect(dialog).toHaveAttribute('open')
+
+    fireEvent.pointerDown(dialog, outside)
+    fireEvent.click(dialog, outside)
+    expect(dialog).not.toHaveAttribute('open')
+  })
+
+  it('returns focus to the card button even if the click did not focus it', async () => {
+    // jsdom, як і Safari, не ставить фокус на кнопку від кліку мишею
+    const { dialog } = await openDetails([full], 'Breaking Bad')
+    const cardButton = screen.getByRole('button', { name: 'Breaking Bad' })
+    expect(document.activeElement).not.toBe(cardButton)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+    expect(document.activeElement).toBe(cardButton)
+  })
+
+  it('opens again for another card after closing', async () => {
+    const { dialog } = await openDetails([full, sparse], 'Breaking Bad')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Utopia' }))
+    expect(screen.getByRole('dialog', { name: 'Utopia' })).toHaveAttribute('open')
   })
 })
 

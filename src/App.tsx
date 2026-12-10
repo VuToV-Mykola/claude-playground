@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ErrorMessage } from './components/ErrorMessage'
 import { SearchField } from './components/SearchField'
 import { ShowCard } from './components/ShowCard'
+import { ShowDetailsDialog } from './components/ShowDetailsDialog'
 import { SkeletonGrid } from './components/SkeletonGrid'
 import { ThemeSwitcher } from './components/ThemeSwitcher'
 import { useDebouncedValue } from './hooks/useDebouncedValue'
 import { useShows, type ShowsState } from './hooks/useShows'
+import type { ShowWithImage } from './api/tvmaze'
 import './App.css'
 
 // Текст постійного live-регіону: що оголосити скрінрідеру після завантаження
@@ -23,6 +25,22 @@ function App() {
   const searchQuery = useDebouncedValue(query.trim(), 300)
   const { state, retry } = useShows(searchQuery)
   const noMatches = state.status === 'success' && state.shows.length === 0
+  // Шоу, відкрите у вікні деталей; null — вікно закрите
+  const [selectedShow, setSelectedShow] = useState<ShowWithImage | null>(null)
+  // Кнопка картки, що відкрила вікно. Браузер сам повертає фокус лише на елемент,
+  // який мав фокус до відкриття, а Safari не фокусує кнопку від кліку мишею
+  const openerRef = useRef<HTMLElement | null>(null)
+
+  const openDetails = (show: ShowWithImage, opener: HTMLElement) => {
+    openerRef.current = opener
+    setSelectedShow(show)
+  }
+
+  const closeDetails = () => {
+    setSelectedShow(null)
+    openerRef.current?.focus()
+    openerRef.current = null
+  }
 
   return (
     <div className="app">
@@ -74,11 +92,13 @@ function App() {
         {state.status === 'success' && state.shows.length > 0 && (
           <ul className="grid">
             {state.shows.map((show) => (
-              <ShowCard key={show.id} show={show} />
+              <ShowCard key={show.id} show={show} onSelect={openDetails} />
             ))}
           </ul>
         )}
       </main>
+
+      <ShowDetailsDialog show={selectedShow} onClose={closeDetails} />
 
       <footer className="footer">
         <div className="footer__inner">
