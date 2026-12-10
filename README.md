@@ -16,6 +16,8 @@ premiere year and rating.
 - Order: `weight` descending, then rating descending (missing rating last), then `id` ascending.
 - While data loads, skeleton cards are shown.
 - If the request fails, an error message with a **Try again** button is shown.
+- A theme switcher in the top right corner offers Light, Dark and System (the OS
+  setting, used by default). The choice is saved in `localStorage` and kept after reload.
 
 ## Requirements
 

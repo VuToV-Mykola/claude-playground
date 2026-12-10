@@ -461,6 +461,57 @@ describe('Search', () => {
   })
 })
 
+describe('Theme', () => {
+  function renderApp() {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+    render(<App />)
+  }
+
+  const option = (name: string) => screen.getByRole('radio', { name })
+
+  afterEach(() => {
+    localStorage.clear()
+    delete document.documentElement.dataset.theme
+  })
+
+  it('selects System when nothing is saved', () => {
+    renderApp()
+    expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument()
+    expect(option('System')).toBeChecked()
+    expect(document.documentElement).not.toHaveAttribute('data-theme')
+  })
+
+  it('applies and saves Dark when it is clicked', () => {
+    renderApp()
+    fireEvent.click(option('Dark'))
+    expect(option('Dark')).toBeChecked()
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+    expect(localStorage.getItem('theme')).toBe('dark')
+  })
+
+  it('restores the saved choice', () => {
+    localStorage.setItem('theme', 'light')
+    renderApp()
+    expect(option('Light')).toBeChecked()
+  })
+
+  it('removes the saved choice and the attribute when System is clicked', () => {
+    localStorage.setItem('theme', 'dark')
+    document.documentElement.dataset.theme = 'dark'
+    renderApp()
+    fireEvent.click(option('System'))
+    expect(option('System')).toBeChecked()
+    expect(localStorage.getItem('theme')).toBeNull()
+    expect(document.documentElement).not.toHaveAttribute('data-theme')
+  })
+
+  it('falls back to System for an unknown saved value', () => {
+    localStorage.setItem('theme', 'blue')
+    renderApp()
+    expect(option('System')).toBeChecked()
+  })
+})
+
 describe('Footer', () => {
   it('links to TVmaze and the CC BY-SA 4.0 license', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
