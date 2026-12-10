@@ -7,6 +7,12 @@ The page loads the first page of the [TVmaze](https://www.tvmaze.com/api) show i
 premiere year and rating.
 
 - Shows without an image are excluded.
+- A search field above the catalog searches TVmaze by name (`GET /search/shows?q=`,
+  300 ms after the last keystroke). Only shows whose name contains the query
+  (ignoring case and diacritics) are shown; if there are none, a "No shows match"
+  message is shown. TVmaze returns at most 10 fuzzy matches, so the search shows
+  up to 10 shows and can miss others whose name contains the query.
+- Clearing the search shows the top 20 again at once, from memory, without a new request.
 - Order: `weight` descending, then rating descending (missing rating last), then `id` ascending.
 - While data loads, skeleton cards are shown.
 - If the request fails, an error message with a **Try again** button is shown.
