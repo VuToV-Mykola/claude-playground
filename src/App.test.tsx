@@ -1,7 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { resolveApiUrl, selectTopShows, type Show } from './api/tvmaze'
+import {
+  filterByName,
+  resolveApiUrl,
+  selectTopShows,
+  type Show,
+} from './api/tvmaze'
 
 function makeShow(id: number, overrides: Partial<Show> = {}): Show {
   return {
@@ -74,7 +79,7 @@ describe('App', () => {
   it('shows a loading indicator while the request is pending', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
     render(<App />)
-    expect(screen.getByRole('status')).toHaveTextContent('Loading shows…')
+    expect(screen.getByRole('status', { busy: true })).toHaveTextContent('Loading shows…')
   })
 
   it('renders 20 cards with image, name, year and rating', async () => {
@@ -192,5 +197,282 @@ describe('App', () => {
 
     expect(await screen.findByText('Show 1')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('filterByName', () => {
+  const shows = [makeShow(1, { name: 'Game of Thrones' }), makeShow(2, { name: 'The Witcher' })]
+
+  it('matches a substring of the name, ignoring case and outer spaces', () => {
+    expect(filterByName(shows, '  THRONES ').map((s) => s.id)).toEqual([1])
+    expect(filterByName(shows, 'thr').map((s) => s.id)).toEqual([1])
+  })
+
+  it('ignores diacritics on both sides', () => {
+    const pokemon = [makeShow(3, { name: 'Pokémon' })]
+    expect(filterByName(pokemon, 'pokemon')).toHaveLength(1)
+    expect(filterByName([makeShow(4, { name: 'Pokemon' })], 'POKÉMON')).toHaveLength(1)
+  })
+
+  it('keeps all shows for an empty query', () => {
+    expect(filterByName(shows, '')).toHaveLength(2)
+  })
+})
+
+describe('Search', () => {
+  // Топ-20 для /shows, решта відповідей — за шляхом /search/shows?q=
+  function routeFetch(search: (query: string) => Response | Promise<Response>) {
+    return vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/search/shows') {
+        return search(url.searchParams.get('q') ?? '')
+      }
+      return jsonResponse([makeShow(1, { name: 'Top Show' })])
+    })
+  }
+
+  function typeQuery(value: string) {
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search shows by name' }), {
+      target: { value },
+    })
+  }
+
+  it('shows only cards whose name contains the query', async () => {
+    const fetchMock = routeFetch(() =>
+      jsonResponse([
+        { score: 0.9, show: makeShow(10, { name: 'Game of Thrones', weight: 99 }) },
+        { score: 0.8, show: makeShow(11, { name: 'Board Games', weight: 98 }) },
+        // Нечіткий збіг API без «game» у назві
+        { score: 0.5, show: makeShow(12, { name: 'The Witcher' }) },
+        { score: 0.4, show: makeShow(13, { name: 'Game Night', image: null }) },
+      ]),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    render(<App />)
+    await screen.findByText('Top Show')
+
+    typeQuery(' game ')
+
+    expect(await screen.findByText('Game of Thrones')).toBeInTheDocument()
+    const names = within(screen.getByRole('list'))
+      .getAllByRole('heading')
+      .map((h) => h.textContent)
+    expect(names).toEqual(['Game of Thrones', 'Board Games'])
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/search/shows?q=game'),
+      expect.anything(),
+    )
+  })
+
+  it('shows a message when nothing matches', async () => {
+    vi.stubGlobal(
+      'fetch',
+      routeFetch(() => jsonResponse([{ score: 0.5, show: makeShow(12, { name: 'Pokémon' }) }])),
+    )
+    render(<App />)
+    await screen.findByText('Top Show')
+
+    typeQuery('qwzx')
+
+    expect(await screen.findByText('No shows match “qwzx”.')).toHaveAttribute(
+      'role',
+      'status',
+    )
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+  })
+
+  it('shows the top shows again after the query is cleared', async () => {
+    vi.stubGlobal('fetch', routeFetch(() => jsonResponse([])))
+    render(<App />)
+    await screen.findByText('Top Show')
+
+    typeQuery('qwzx')
+    await screen.findByText('No shows match “qwzx”.')
+    typeQuery('')
+
+    expect(await screen.findByText('Top Show')).toBeInTheDocument()
+  })
+
+  it('shows the top shows right after clearing, without the 300 ms delay', async () => {
+    const fetchMock = routeFetch(() =>
+      jsonResponse([{ score: 0.9, show: makeShow(10, { name: 'Game of Thrones' }) }]),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    render(<App />)
+    await screen.findByText('Top Show')
+    typeQuery('game')
+    await screen.findByText('Game of Thrones')
+    fetchMock.mockClear()
+
+    // Лише пробіли — теж порожній запит
+    typeQuery('   ')
+
+    // Одразу, без таймера і без нового запиту: топ-20 береться з кешу
+    expect(screen.queryByText('Game of Thrones')).not.toBeInTheDocument()
+    expect(screen.getByText('Top Show')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { busy: true })).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('does not repeat the old search when a character follows the clear at once', async () => {
+    const search = vi.fn((query: string) =>
+      jsonResponse([{ score: 0.9, show: makeShow(20, { name: `${query} show` }) }]),
+    )
+    vi.stubGlobal('fetch', routeFetch(search))
+    render(<App />)
+    await screen.findByText('Top Show')
+    typeQuery('game')
+    await screen.findByText('game show')
+
+    // Очищення і новий символ без паузи між ними
+    typeQuery('')
+    typeQuery('b')
+
+    expect(screen.queryByText('game show')).not.toBeInTheDocument()
+    expect(await screen.findByText('b show')).toBeInTheDocument()
+    expect(search.mock.calls).toEqual([['game'], ['b']])
+  })
+
+  it('shows a loader, not an old error, when the same query is searched again', async () => {
+    const search = vi
+      .fn<(query: string) => Response | Promise<Response>>()
+      .mockReturnValueOnce(jsonResponse({}, 500))
+      // Далі відповіді не приходять: перевіряємо стан під час запиту
+      .mockImplementation(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', routeFetch(search))
+    render(<App />)
+    await screen.findByText('Top Show')
+
+    typeQuery('game')
+    await screen.findByRole('alert')
+    typeQuery('gam')
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith('gam'))
+    typeQuery('game')
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(3))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('status', { busy: true })).toBeInTheDocument()
+  })
+
+  it('announces results in one persistent status region', async () => {
+    vi.stubGlobal(
+      'fetch',
+      routeFetch(() =>
+        jsonResponse([
+          { score: 0.9, show: makeShow(10, { name: 'Game of Thrones' }) },
+          { score: 0.8, show: makeShow(11, { name: 'Board Games' }) },
+        ]),
+      ),
+    )
+    render(<App />)
+    await screen.findByText('Top Show')
+    const region = screen.getByText('Showing top 1 shows.')
+    expect(region).toHaveAttribute('role', 'status')
+
+    typeQuery('game')
+    expect(await screen.findByText('2 shows found.')).toBe(region)
+
+    typeQuery('qwzx')
+    expect(await screen.findByText('No shows match “qwzx”.')).toBe(region)
+  })
+
+  it('shows the 10-results hint only while there is a query', async () => {
+    vi.stubGlobal('fetch', routeFetch(() => jsonResponse([])))
+    render(<App />)
+    await screen.findByText('Top Show')
+    const input = screen.getByRole('searchbox', { name: 'Search shows by name' })
+    expect(screen.queryByText(/up to 10 matches/)).not.toBeInTheDocument()
+
+    typeQuery('game')
+    expect(input).toHaveAccessibleDescription('Searches TVmaze and shows up to 10 matches.')
+
+    typeQuery('  ')
+    expect(screen.queryByText(/up to 10 matches/)).not.toBeInTheDocument()
+  })
+
+  it('shows a readable error when a search result has a show without rating', async () => {
+    const { rating: _rating, ...noRating } = makeShow(10, { name: 'Game' })
+    vi.stubGlobal('fetch', routeFetch(() => jsonResponse([{ score: 0.9, show: noRating }])))
+    render(<App />)
+    await screen.findByText('Top Show')
+
+    typeQuery('game')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Unexpected response from server.')
+    expect(alert).not.toHaveTextContent('Cannot read')
+  })
+
+  it('sends one search for the last value while typing', async () => {
+    const search = vi.fn((query: string) =>
+      jsonResponse([{ score: 0.9, show: makeShow(20, { name: `${query} show` }) }]),
+    )
+    vi.stubGlobal('fetch', routeFetch(search))
+    render(<App />)
+    await screen.findByText('Top Show')
+
+    for (const value of ['g', 'ga', 'gam', 'game']) typeQuery(value)
+    expect(await screen.findByText('game show')).toBeInTheDocument()
+    expect(search.mock.calls).toEqual([['game']])
+
+    // Після очищення новий текст не повторює попередній пошук
+    typeQuery('')
+    await screen.findByText('Top Show')
+    typeQuery('b')
+    typeQuery('br')
+    expect(await screen.findByText('br show')).toBeInTheDocument()
+    expect(search.mock.calls).toEqual([['game'], ['br']])
+  })
+
+  it('shows a readable error when a search result has no show', async () => {
+    vi.stubGlobal('fetch', routeFetch(() => jsonResponse([{ score: 0.9 }])))
+    render(<App />)
+    await screen.findByText('Top Show')
+
+    typeQuery('game')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Unexpected response from server.')
+    expect(alert).not.toHaveTextContent('Cannot read')
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
+  it('shows an error with retry for a failed search, and repeats it', async () => {
+    const search = vi
+      .fn<(query: string) => Response>()
+      .mockReturnValueOnce(jsonResponse({}, 500))
+      .mockReturnValueOnce(
+        jsonResponse([{ score: 0.9, show: makeShow(10, { name: 'Breaking Bad' }) }]),
+      )
+    vi.stubGlobal('fetch', routeFetch(search))
+    render(<App />)
+    await screen.findByText('Top Show')
+
+    typeQuery('breaking')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Search failed.')
+    expect(alert).toHaveTextContent('HTTP 500')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('Breaking Bad')).toBeInTheDocument()
+    expect(search).toHaveBeenCalledTimes(2)
+    expect(search).toHaveBeenLastCalledWith('breaking')
+  })
+})
+
+describe('Footer', () => {
+  it('links to TVmaze and the CC BY-SA 4.0 license', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+    render(<App />)
+    const footer = screen.getByRole('contentinfo')
+    expect(within(footer).getByRole('link', { name: 'TVmaze' })).toHaveAttribute(
+      'href',
+      'https://www.tvmaze.com',
+    )
+    expect(within(footer).getByRole('link', { name: 'CC BY-SA 4.0' })).toHaveAttribute(
+      'href',
+      'https://creativecommons.org/licenses/by-sa/4.0/',
+    )
   })
 })
