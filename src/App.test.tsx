@@ -627,6 +627,22 @@ describe('Details', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('gives the card and dialog posters alt, width, height and lazy loading', async () => {
+    const { dialog } = await openDetails([full], 'Breaking Bad')
+
+    const posters = [
+      screen.getAllByRole('listitem')[0].querySelector('img'),
+      dialog.querySelector('img.details__poster'),
+    ]
+    for (const poster of posters) {
+      // alt="" — постер декоративний, назву дає кнопка або заголовок
+      expect(poster).toHaveAttribute('alt', '')
+      expect(poster).toHaveAttribute('width', '210')
+      expect(poster).toHaveAttribute('height', '295')
+      expect(poster).toHaveAttribute('loading', 'lazy')
+    }
+  })
+
   it('does not show empty fields, undefined or null', async () => {
     const { dialog } = await openDetails([sparse], 'Utopia')
 

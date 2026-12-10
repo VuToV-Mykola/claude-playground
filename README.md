@@ -1,5 +1,7 @@
 # TV Shows catalog
 
+Live demo: https://vutov-mykola.github.io/claude-playground/
+
 A single-page catalog of TV shows built with Vite, React, TypeScript and plain CSS.
 
 The page loads the first page of the [TVmaze](https://www.tvmaze.com/api) show index
