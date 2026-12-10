@@ -1,0 +1,41 @@
+# TV Shows catalog
+
+A single-page catalog of TV shows built with Vite, React, TypeScript and plain CSS.
+
+The page loads the first page of the [TVmaze](https://www.tvmaze.com/api) show index
+(`GET /shows?page=0`) and shows the top 20 shows as cards with a poster, name,
+premiere year and rating.
+
+- Shows without an image are excluded.
+- Order: `weight` descending, then rating descending (missing rating last), then `id` ascending.
+- While data loads, skeleton cards are shown.
+- If the request fails, an error message with a **Try again** button is shown.
+
+## Requirements
+
+- Node.js 22 or later
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm install` | Install dependencies |
+| `npm run dev` | Start the dev server at http://localhost:5173 |
+| `npm run test` | Run unit tests (Vitest + Testing Library) |
+| `npm run lint` | Run Oxlint |
+| `npm run build` | Type-check and build to `dist/` |
+| `npm run preview` | Serve the production build |
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `VITE_API_URL` | `https://api.tvmaze.com` | Base URL of the TVmaze API. An empty value uses the default; a trailing slash is removed. |
+
+Copy `.env.example` to `.env` to override it. `.env` files are git-ignored.
+
+## Data and license
+
+Show data comes from the [TVmaze API](https://www.tvmaze.com/api) and is licensed
+under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). The page footer
+links back to TVmaze, and each card links to the show page on TVmaze.
