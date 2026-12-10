@@ -1,13 +1,63 @@
 /* Mobile-first: базові стилі — для екранів < 480px,
    медіазапити нижче лише розширюють їх (480 / 768 / 1024 / 1280) */
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Контент: розтягується, щоб футер стояв унизу навіть із малою кількістю карток */
 .page {
+  flex: 1;
+  width: 100%;
   margin: 0 auto;
   padding: 16px 12px;
 }
 
-.header h1 {
-  margin: 0 0 16px;
-  font-size: 1.5rem;
+/* Хедер: темна смуга з градієнтом, завжди зверху.
+   На вузьких екранах компактний: без підзаголовка, мітка поля прихована */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  color: #fff;
+  background: linear-gradient(135deg, #0b57d0, #1f2328);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+}
+
+.header__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 auto;
+  padding: 10px 12px 12px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.brand__icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+}
+
+.brand__title {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.brand__subtitle {
+  display: none;
+  margin: 2px 0 0;
+  font-size: 0.9375rem;
+  color: rgb(255 255 255 / 0.8);
 }
 
 .grid {
@@ -17,6 +67,55 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Пошук */
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+/* До 768px мітку бачить лише скрінрідер (як .visually-hidden) */
+.search__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.search__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  /* Не успадковувати білий текст хедера */
+  color: #1f2328;
+  background: #fff;
+  border: 1px solid #c4cad1;
+  border-radius: 6px;
+}
+
+.search__hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  text-align: center;
+  color: rgb(255 255 255 / 0.8);
+}
+
+/* Нічого не знайдено */
+.empty {
+  margin: 24px 0;
+  text-align: center;
+  color: #59636e;
 }
 
 /* Картка */
@@ -41,9 +140,15 @@
   box-shadow: 0 6px 16px rgb(0 0 0 / 0.16);
 }
 
-.card:focus-visible {
+.card:focus-visible,
+.search__input:focus-visible {
   outline: 3px solid #0b57d0;
   outline-offset: 2px;
+}
+
+/* На темній смузі синє обведення не видно */
+.header .search__input:focus-visible {
+  outline-color: #fff;
 }
 
 .card__poster {
@@ -182,11 +287,36 @@
   outline-offset: 2px;
 }
 
+/* Футер: темна смуга у стилі хедера */
 .footer {
-  margin-top: 24px;
   font-size: 0.875rem;
-  color: #59636e;
+  color: rgb(255 255 255 / 0.85);
   text-align: center;
+  background: linear-gradient(135deg, #0b57d0, #1f2328);
+}
+
+.footer__inner {
+  margin: 0 auto;
+  padding: 16px 12px;
+}
+
+.footer p {
+  margin: 0;
+}
+
+.footer p + p {
+  margin-top: 4px;
+}
+
+.footer a {
+  color: #a8c7fa;
+  text-decoration: underline;
+}
+
+.footer a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* ≥480px: великі телефони */
@@ -207,9 +337,36 @@
     padding: 24px;
   }
 
-  .header h1 {
-    margin-bottom: 24px;
+  .header__inner {
+    gap: 12px;
+    padding: 16px 24px 18px;
+  }
+
+  .brand__icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .brand__title {
     font-size: 2rem;
+  }
+
+  .brand__subtitle {
+    display: block;
+  }
+
+  .search {
+    max-width: 480px;
+  }
+
+  .search__label {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
   }
 
   .grid {
@@ -240,14 +397,16 @@
     padding: 24px;
   }
 
-  .footer {
-    margin-top: 32px;
+  .footer__inner {
+    padding: 20px 24px;
   }
 }
 
 /* ≥1024px: ноутбуки */
 @media (min-width: 1024px) {
-  .page {
+  .page,
+  .header__inner,
+  .footer__inner {
     max-width: 1200px;
   }
 
@@ -258,9 +417,19 @@
 
 /* ≥1280px: великі екрани — ширший контейнер */
 @media (min-width: 1280px) {
-  .page {
+  .page,
+  .header__inner,
+  .footer__inner {
     max-width: 1400px;
+  }
+
+  .page {
     padding: 32px;
+  }
+
+  .header__inner,
+  .footer__inner {
+    padding-inline: 32px;
   }
 
   .grid {
