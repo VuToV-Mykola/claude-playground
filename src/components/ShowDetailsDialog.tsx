@@ -72,6 +72,7 @@ export function ShowDetailsDialog({ show, onClose }: Props) {
             className="details__poster"
             src={show.image.medium}
             alt=""
+            loading="lazy"
             width={210}
             height={295}
           />
